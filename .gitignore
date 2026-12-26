@@ -1,0 +1,15 @@
+# Only the reviewed project files belong in the public source tree.
+*
+!/.gitignore
+!/README.md
+!/Lees mij.txt
+!/Build.ps1
+!/Install.ps1
+!/Verwijder.ps1
+!/Capture.cs
+!/Listener.cs
+!/MicIcon.cs
+!/Skydive.cs
+!/Startup.cs
+!/Tests.cs
+!/Wake.cs

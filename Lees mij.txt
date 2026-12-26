@@ -1,0 +1,101 @@
+﻿HEY SKYDIVE  |  Windows x64  |  Onafhankelijke bèta
+
+LEES DIT VOORDAT JE START
+Dit is een onafhankelijk hulpprogramma. OpenAI levert het niet.
+Je hebt Windows x64 met .NET Framework 4.8, Windows-spraakherkenning
+Engels (VS) en een werkende Skydive-installatie nodig.
+Controleer eerst of spraak handmatig werkt in Skydive.
+
+Bij het openen van HeySkydive.exe start de lokale microfoonluisteraar.
+De app vraagt standaard na herkenning om bevestiging. Kies alleen Ja
+als je spraak EN SCHERMDELEN wilt starten. Nee is de standaardkeuze.
+Na 30 seconden vervalt de toestemming voor deze specifieke poging.
+Ook een andere stem of opname kan het wakewoord activeren.
+Foutieve en gemiste herkenningen blijven mogelijk. Test je eigen stem.
+De macro kan de muis bewegen en één keer op de microfoon klikken.
+
+Pak de ZIP volledig uit in een eigen, beschrijfbare map. Je kunt het
+programma eerst los starten via HeySkydive.exe. Sluit het daarna via
+het pictogram naast de klok voordat je het installeert. Het bestand
+is niet digitaal ondertekend. Controleer bij twijfel eerst de broncode.
+
+Voor installatie voer je Install.ps1 uit in PowerShell vanuit de
+uitgepakte map. Dat kopieert het programma en deze handleiding naar
+%LOCALAPPDATA%\HeySkydive en opent de app met een keuzevenster.
+Bewaar de uitgepakte scripts.
+Bij los gebruik komen de statusbestanden en instellingen naast de exe.
+Deel geen gebruikte programmamap, logbestanden of instellingen.
+
+GEBRUIK
+Zeg “Hey Skydive” (hee skai-daiv) en laat een korte stilte vallen.
+Bij herkenning klinkt het Windows-meldingsgeluid als dit aanstaat.
+Wacht op de spraakmodus van Skydive voordat je je vraag stelt.
+
+De luisteraar gebruikt de standaardmicrofoon en de lokale Engelse
+spraakherkenning van Windows. Hij bewaart geen geluid of transcript.
+Na toestemming opent hij Skydive en vraagt hij spraak en schermdelen aan.
+Skydive kan dan geluid en scherminhoud verwerken. De luisteraar herkent
+woorden, geen personen. Ook een video of iemand anders kan hem activeren.
+
+BEDIENING
+Klik rechts op het groene golfje naast de klok. Kijk ook onder ^.
+  Mic                         Laat het recente niveau en de uitslag zien.
+  Stem testen (30 sec.)       Probeer de zin zonder Skydive te openen.
+  Gevoeligheid                Kies Hoog bij gemiste opdrachten of Laag
+                              als het programma te vaak reageert.
+  Starten bij Windows-aanmelding     Wijzig de keuze na installatie.
+  Spraak en schermdelen zonder bevestiging
+      Standaard uit, ook na de eerste update vanaf een oude versie.
+      Aan betekent dat een stem of opname zonder verdere toestemming
+      een gesprek en schermdeling kan starten. Vink uit om per keer
+      te bevestigen. Deze optie staat los van de Windows-aanmelding.
+  Luisteren pauzeren          Geeft de microfoon vrij tot hervatten.
+  Afsluiten                   Stopt de huidige luisteraar.
+
+Sluit een actief gesprek in Skydive zelf af. Pauzeren of afsluiten van
+de luisteraar stopt geen lopende schermdeling of spraaksessie.
+
+STARTEN BIJ WINDOWS-AANMELDING
+Bij installatie en via het menu kun je kiezen wat er bij je volgende
+Windows-aanmelding gebeurt. Alleen de geïnstalleerde app beheert dit.
+  Ja          Maakt een persoonlijke opstartsnelkoppeling.
+  Nee         Verwijdert alleen de eigen snelkoppeling.
+  Annuleren   Behoudt de vorige keuze. Bij een nieuwe installatie
+              blijft automatisch starten dan uit.
+De huidige sessie blijft draaien. Een blokkering in Taakbeheer blijft
+gelden. Controleer zo nodig de instelling in Taakbeheer > Opstart-apps.
+De laptop moet wakker en ontgrendeld zijn. Houd de microfoon ingeschakeld.
+Voor het gesprek zijn een werkende ChatGPT-installatie, een aangemeld
+account en internet nodig. Eventuele toestemmingsvragen handel je zelf af.
+
+PROBLEMEN OPLOSSEN
+Oranje betekent dat de luisteraar wacht, is gepauzeerd of in teststand
+staat. Kies na het wisselen van headset 'Microfoon opnieuw verbinden'.
+Bij microfoonproblemen probeert de app zelf opnieuw te verbinden.
+Bij een draaiende Skydive gebruikt de macro de ingestelde sneltoets
+Ctrl + Shift + spatie. Als die niet beschikbaar is, opent de macro
+codex://skydive. Hij controleert daarna het microfoongebruik van Skydive
+en zoekt zo nodig de spraakknop. Een actieve microfoon zegt niets over
+de netwerkverbinding of de status van schermdelen.
+De laatste status staat in %LOCALAPPDATA%\HeySkydive\status.txt.
+Daarnaast toont microfoon.txt het laatste meetmoment en de tellers
+van deze sessie. De bestanden worden steeds overschreven.
+Wanneer Windows de knop niet doorgeeft, zoekt het programma het
+microfoonicoontje rechts in de Skydive-balk. Het controleert de vorm
+op meerdere momenten en verplaatst de aanwijzer voor één klik.
+De aanwijzer blijft na de klik staan. Er wordt geen schermopname
+opgeslagen. In laatste-start.txt staan de stappen van de laatste
+poging, inclusief de positie binnen het balkje en de klikduur.
+
+MICROFOONICOON LEREN
+Wordt de vorm niet herkend, open dan het balkje via Ctrl + Shift + spatie.
+Wijs zonder klikken het midden van de microfoon aan en druk daar op
+Ctrl + Shift + F9. Wacht op de bevestiging en sluit het balkje.
+Alleen bij deze handmatige stap wordt een klein contrastpatroon van
+16 bij 16 punten lokaal bewaard in microfoon-vorm.dat. Herhaal dit
+als het icoontje wijzigt. Wijs alleen de startknop voor spraak aan.
+
+UITSCHAKELEN
+Kies Starten bij Windows-aanmelding en daarna Nee. Kies ook Afsluiten
+in het menu bij de klok. Voor volledige verwijdering staat Verwijder.ps1
+in de uitgepakte map. Met Install.ps1 installeer je het opnieuw.
