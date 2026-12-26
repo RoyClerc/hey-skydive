@@ -217,12 +217,13 @@ internal static partial class Skydive
                 if (mic == null || !mic.TryGetCurrentPattern(InvokePattern.Pattern, out action)) {
                     if (mic != null) reason = "could not activate the button";
                     if (elapsed.ElapsedMilliseconds>=nextVisual && ids.Count==1) {
-                        if (IconFallback(ids,token,trace,out visual)) {
-                            requested = true;
+                        var result=IconFallback(ids,token,trace,out visual);
+                        if (result!=IconResult.Retry) requested=true;
+                        if (result==IconResult.Clicked) {
                             deadline=elapsed.ElapsedMilliseconds+11000;
                             route += " + microphone icon";
                             reason = "click sent";
-                        }
+                        } else if (result==IconResult.Observe) reason="no further input";
                         trace(visual);
                         nextVisual=elapsed.ElapsedMilliseconds+540;
                     }

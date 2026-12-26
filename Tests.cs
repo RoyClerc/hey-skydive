@@ -148,6 +148,17 @@ class Tests
     }
     static int IconTests() {
         int failures=0;
+        foreach(int width in new[]{1,1920,2560,3840,4480,7680,65535,65536})
+        foreach(int origin in new[]{0,-1920,-2160})
+        for(int i=0;i<width;i++) {
+            int axis=Skydive.AbsoluteAxis(origin+i,origin,width);
+            if(axis<0 || axis>65535 || (long)axis*width/65536!=i)
+                throw new Exception("Pointer coordinate did not map back to the target pixel");
+        }
+        if(Skydive.AbsoluteAxis(-1,0,1920)!=-1 || Skydive.AbsoluteAxis(0,-1920,1920)!=-1 ||
+            Skydive.AbsoluteAxis(0,0,0)!=-1 || Skydive.AbsoluteAxis(0,0,65537)!=-1)
+            throw new Exception("Invalid desktop bounds accepted");
+        Console.WriteLine("Virtual desktop coordinates passed");
         foreach (double scale in new[]{1.0,1.25,1.5,1.75,2.0,2.5})
             TestLauncher(scale);
         string events="";

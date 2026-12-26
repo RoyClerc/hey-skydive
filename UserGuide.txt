@@ -1,5 +1,5 @@
 ﻿HEY SKYDIVE FOR WINDOWS
-Windows x64  |  v0.1.0-beta.2  |  Independent, unsigned beta
+Windows x64  |  v0.1.0-beta.3-dev  |  Independent, unsigned development build
 
 BEFORE YOU START
 
@@ -87,7 +87,8 @@ The app tries Ctrl + Shift + Space when configured for Skydive. Otherwise
 it uses codex://skydive. If needed, it looks for the voice button. When
 the button cannot be accessed by name, the app checks the icon several
 times and may move your pointer to click it once. Leave the mouse still
-during startup. The pointer stays on the button after the click.
+during startup. The pointer stays on the button after the click. If it
+moves off the icon before the press, the app stops trying to click.
 
 If only the bar opens, click the microphone yourself. Windows reporting
 microphone activity does not guarantee a connection or screen sharing.

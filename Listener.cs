@@ -12,8 +12,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Hey Skydive")]
 [assembly: System.Reflection.AssemblyProduct("Hey Skydive for Windows")]
-[assembly: System.Reflection.AssemblyFileVersion("0.1.0.2")]
-[assembly: System.Reflection.AssemblyInformationalVersion("0.1.0-beta.2")]
+[assembly: System.Reflection.AssemblyFileVersion("0.1.0.3")]
+[assembly: System.Reflection.AssemblyInformationalVersion("0.1.0-beta.3-dev")]
 
 sealed class Listener : ApplicationContext, IMessageFilter
 {

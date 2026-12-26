@@ -6,6 +6,8 @@ Say **“Hey Skydive”** to open Skydive and start a voice conversation. This i
 
 ## Download and try it
 
+The improved microphone click is in the **development build on main**. [Build from source](#build-and-test) to try it. The beta.2 download predates this change.
+
 1. Open [GitHub Releases](https://github.com/RoyClerc/hey-skydive/releases). For **v0.1.0-beta.2**, download `HeySkydive-v0.1.0-beta.2-win-x64.zip` and `SHA256SUMS.txt` from the same prerelease. GitHub’s source archives require a build.
 2. Check the ZIP before extracting it. The executable is **unsigned**. In PowerShell, run the following commands from the download folder and compare the two hashes. If they differ, do not run the app.
 
@@ -50,7 +52,9 @@ The listener uses the local Windows speech recognizer. It checks for the phrase 
 
 When launching Skydive, the app checks `%USERPROFILE%\.codex\skydive-tested-shortcut.json` for **Ctrl + Shift + Space**. It uses the registered shortcut when available or falls back to `codex://skydive`. If Skydive is already using the microphone, the launcher skips the click.
 
-If needed, the launcher looks for a voice button through Windows accessibility. If the button is unavailable, it checks the microphone icon in the Skydive bar. The visual fallback may move the pointer and click once. The pointer stays where it clicked. The app checks Skydive’s Windows audio session. Microphone activity alone cannot confirm that a conversation is connected or that screen sharing has started.
+If needed, the launcher looks for a voice button through Windows accessibility. If the button is unavailable, it checks the microphone icon in the Skydive bar. Once the icon settles, it may move the pointer using Windows input coordinates across all monitors. It checks the pointer position, icon, window and microphone again before clicking once. Keep the mouse still until voice mode opens. The pointer stays where it clicked.
+
+The app checks Skydive’s Windows audio session. Microphone activity alone cannot confirm that a conversation is connected or that screen sharing has started.
 
 Recognition can miss requests or trigger by mistake. Display scaling, changes to Skydive and custom shortcuts may affect the launcher. See the [troubleshooting and calibration steps](UserGuide.txt).
 
@@ -85,7 +89,7 @@ From the source folder, run these commands in PowerShell on Windows x64.
 The build uses the Windows .NET Framework compiler. It produces `HeySkydive.exe` and `Test.exe`.
 
 - `--startup` exercises real shortcuts in a temporary folder with an empty target file. It leaves the actual Startup folder alone.
-- `--icons` tests synthetic controls at six display scales and simulates pointer events without moving the desktop pointer.
+- `--icons` checks virtual desktop coordinates (including negative origins), tests synthetic controls at six display scales and simulates pointer events without moving the desktop pointer.
 - The default test uses local Windows speech synthesis and recognition. It reports missed commands and false triggers. Results can vary by local speech configuration. A nonzero exit code indicates a failed check.
 - Optional diagnostics include `--mic`, which uses the real microphone, and `--target`, which checks running processes and shortcut availability. Review diagnostic output for local paths before sharing it.
 

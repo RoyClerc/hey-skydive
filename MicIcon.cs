@@ -141,11 +141,46 @@ internal static partial class Skydive
     [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr h);
     [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr value);
     [DllImport("user32.dll")] static extern bool GetCursorPos(out Point p);
-    [DllImport("user32.dll", SetLastError=true)] static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
     [DllImport("user32.dll", EntryPoint="SendInput", SetLastError=true)]
     static extern uint SendMouse(uint n, MouseInput[] data, int size);
     [StructLayout(LayoutKind.Explicit, Size=40)]
-    struct MouseInput { [FieldOffset(20)] internal uint flags; }
+    struct MouseInput {
+        [FieldOffset(8)] internal int x;
+        [FieldOffset(12)] internal int y;
+        [FieldOffset(20)] internal uint flags;
+    }
+
+    // SendInput addresses the virtual desktop in 65536 units per axis.
+    // Aim at the pixel center, including on monitors left of or above the primary.
+    internal static int AbsoluteAxis(int pixel, int origin, int extent)
+    {
+        long offset=(long)pixel-origin;
+        if(extent<=0 || extent>65536 || offset<0 || offset>=extent) return -1;
+        return (int)(((2*offset+1)*32768+(extent-1)/2)/extent);
+    }
+    static bool MoveToIcon(Point at, CancellationToken token, out string reason)
+    {
+        reason="pointer position unavailable";
+        Point p;
+        if(!GetCursorPos(out p)) return false;
+        if(p==at) return true;
+        int x=AbsoluteAxis(at.X,GetSystemMetrics(76),GetSystemMetrics(78));
+        int y=AbsoluteAxis(at.Y,GetSystemMetrics(77),GetSystemMetrics(79));
+        if(x<0 || y<0) { reason="icon outside addressable desktop"; return false; }
+        const uint move=1, virtualDesktop=0x4000, absolute=0x8000;
+        var input=new MouseInput { x=x, y=y, flags=move|virtualDesktop|absolute };
+        if(token.IsCancellationRequested || !Unlocked()) return false;
+        if(SendMouse(1,new[]{input},40)!=1) {
+            reason="Windows did not accept pointer movement (error "+Marshal.GetLastWin32Error()+")";
+            return false;
+        }
+        // Input delivery can be asynchronous. Never click based on the return value alone.
+        for(int i=0;i<10 && !token.WaitHandle.WaitOne(12);i++)
+            if(GetCursorPos(out p) && p==at) return true;
+        reason="pointer did not reach the icon";
+        return false;
+    }
 
     static bool Hit(IntPtr root, Point at, HashSet<int> ids)
     {
@@ -218,10 +253,11 @@ internal static partial class Skydive
         } catch (Exception) {return "Could not calibrate the microphone icon.";}
         finally { SetThreadDpiAwarenessContext(previous); }
     }
-    static bool IconFallback(HashSet<int> ids, CancellationToken token, Action<string> trace, out string reason)
+    enum IconResult { Retry, Observe, Clicked }
+    static IconResult IconFallback(HashSet<int> ids, CancellationToken token, Action<string> trace, out string reason)
     {
         reason="Skydive bar not found";
-        if(ids.Count!=1 || token.IsCancellationRequested || !Unlocked()) return false;
+        if(ids.Count!=1 || token.IsCancellationRequested || !Unlocked()) return IconResult.Retry;
         var previous=SetThreadDpiAwarenessContext(new IntPtr(-4));
         try {
             var windows=new List<IntPtr>();
@@ -237,7 +273,7 @@ internal static partial class Skydive
             Point at=Point.Empty;
             IntPtr target=IntPtr.Zero;
             foreach(var h in windows) {
-                if(token.IsCancellationRequested) return false;
+                if(token.IsCancellationRequested) return IconResult.Retry;
                 double scale; string size;
                 var area=Toolbar(h,out scale,out size);
                 if(sizes.Length<72 && size!="") sizes+=" "+size;
@@ -257,31 +293,26 @@ internal static partial class Skydive
                 match.Offset(area.Location);
                 string obstruction=HitStatus(h,match,ids);
                 if(obstruction!="") {offset+=" "+obstruction;continue;}
-                if(target!=IntPtr.Zero) { reason="multiple matching icons"; return false; }
+                if(target!=IntPtr.Zero) { reason="multiple matching icons"; return IconResult.Retry; }
                 target=h;
                 at=match;
                 required=limit;
             }
-            if(target==IntPtr.Zero) { reason="icon match "+best.ToString("P1")+offset+sizes; return false; }
+            if(target==IntPtr.Zero) { reason="icon match "+best.ToString("P1")+offset+sizes; return IconResult.Retry; }
             Box initial, final;
-            if(!GetWindowRect(target,out initial)) return false;
+            if(!GetWindowRect(target,out initial)) return IconResult.Retry;
             double dpi=GetDpiForWindow(target)/96.0;
-            if(dpi<1 || dpi>4) return false;
+            if(dpi<1 || dpi>4) return IconResult.Retry;
             trace("Skydive bar found. Display scale "+dpi.ToString("P0")+", icon center in window pixels "+
                 (at.X-initial.left)+","+(at.Y-initial.top)+", window "+(initial.right-initial.left)+"x"+(initial.bottom-initial.top));
             if(token.WaitHandle.WaitOne(230) || !Hit(target,at,ids) || !GetWindowRect(target,out final)
                 || !initial.Equals(final) || GetDpiForWindow(target)/96.0!=dpi) {
-                reason="bar has not settled"; return false;
+                reason="bar has not settled"; return IconResult.Retry;
             }
-            int radius=(int)Math.Ceiling(15*dpi);
-            var check=new Rectangle(at.X-radius,at.Y-radius,radius*2,radius*2);
-            using(var tile=Grab(check)) {
-                Point repeat;
-                if(Locate(tile,dpi,out repeat)<required || Math.Abs(repeat.X-radius)>2 ||
-                   Math.Abs(repeat.Y-radius)>2) {reason="icon moved";return false;}
-            }
-            return ClickIcon(target,at,ids,token,required,trace,out reason);
-        } catch(System.ComponentModel.Win32Exception) {reason="could not read the bar"; return false;}
+            if(!SameIcon(at,dpi,required)) {reason="icon moved";return IconResult.Retry;}
+            try { return ClickIcon(target,at,ids,token,required,trace,out reason); }
+            catch(System.ComponentModel.Win32Exception) {reason="lost sight of the button"; return IconResult.Observe;}
+        } catch(System.ComponentModel.Win32Exception) {reason="could not read the bar"; return IconResult.Retry;}
         finally { SetThreadDpiAwarenessContext(previous); }
     }
     static bool SameIcon(Point at,double dpi,double minimum)
@@ -300,42 +331,48 @@ internal static partial class Skydive
         finally { released=up(); }
         return released;
     }
-    static bool ClickIcon(IntPtr h, Point at, HashSet<int> ids, CancellationToken token, double minimum, Action<string> trace,out string reason)
+    static bool InputFree()
+    {
+        foreach(int key in new[]{1,2,4,5,6,16,17,18,91,92}) if(GetAsyncKeyState(key)<0) return false;
+        return true;
+    }
+    static IconResult ClickIcon(IntPtr h, Point at, HashSet<int> ids, CancellationToken token, double minimum, Action<string> trace,out string reason)
     {
         reason="button unavailable";
         Point current;
-        if (!Hit(h,at,ids) || !Unlocked() || token.IsCancellationRequested) return false;
-        foreach (int key in new[]{1,2,4,16,17,18,91,92}) if (GetAsyncKeyState(key)<0) return false;
+        if (!Hit(h,at,ids) || !Unlocked() || token.IsCancellationRequested) return IconResult.Retry;
+        if (!InputFree()) { reason="mouse button or modifier held"; return IconResult.Observe; }
         double dpi=GetDpiForWindow(h)/96.0;
-        if (!SetCursorPos(at.X,at.Y)) { reason="could not move the pointer (Windows error "+Marshal.GetLastWin32Error()+")"; return false; }
-            if(token.WaitHandle.WaitOne(240) || !GetCursorPos(out current) || current!=at ||
-                !Hit(h,at,ids) || Streaming(ids) || !Unlocked() || token.IsCancellationRequested) return false;
-            if(!IsWindowEnabled(WindowFromPoint(at))) {reason="input window unavailable";return false;}
-            if(!SameIcon(at,dpi,minimum)) { reason="button changed on hover"; return false; }
-            trace("Button stable, input window enabled, pointer over icon, Skydive microphone inactive");
-            foreach (int key in new[]{1,2,4,16,17,18,91,92}) if (GetAsyncKeyState(key)<0) return false;
-            if(!GetCursorPos(out current) || current!=at || !Hit(h,at,ids) || token.IsCancellationRequested) return false;
-            var press=new[]{new MouseInput{flags=2}};
-            var release=new[]{new MouseInput{flags=4}};
-            bool downSeen=false;
-            var timer=System.Diagnostics.Stopwatch.StartNew();
-            bool sent=PressAndRelease(
-                delegate { return SendMouse(1,press,40)==1; },
-                delegate {
-                    // Allow separate input/render cycles for press and release.
-                    Thread.Sleep(60);
-                    downSeen=GetAsyncKeyState(1)<0;
-                    Thread.Sleep(65);
-                },
-                delegate { return SendMouse(1,release,40)==1 || SendMouse(1,release,40)==1; });
-            if(!sent) { reason="Windows did not accept the click"; return false; }
-            reason=(downSeen ? "mouse button pressed and released" : "mouse press not detected")+" ("+timer.ElapsedMilliseconds+" ms)";
-            trace(reason);
-            token.WaitHandle.WaitOne(400);
-            if(!token.IsCancellationRequested && !Streaming(ids) && Unlocked()) {
-                if(!Hit(h,at,ids)) reason+=", bar moved";
-                else reason+=SameIcon(at,dpi,minimum) ? ", button unchanged" : ", button changed";
-            }
-            return true;
+        if (dpi<1 || dpi>4 || !IsWindowEnabled(WindowFromPoint(at))) return IconResult.Retry;
+        if (Streaming(ids)) { reason="microphone already active"; return IconResult.Observe; }
+
+        // After moving the pointer, only observe this launch. Retrying can
+        // fight the user or toggle a voice session that is still connecting.
+        if (!MoveToIcon(at,token,out reason)) return IconResult.Observe;
+        reason="pointer or button changed";
+        if(token.WaitHandle.WaitOne(240) || !GetCursorPos(out current) || current!=at ||
+            !Hit(h,at,ids) || !Unlocked()) return IconResult.Observe;
+        if(!SameIcon(at,dpi,minimum)) { reason="button changed on hover"; return IconResult.Observe; }
+        if(Streaming(ids)) { reason="microphone started on hover"; return IconResult.Observe; }
+        trace("Button stable, pointer over icon, Skydive microphone inactive");
+        if(!InputFree() || !GetCursorPos(out current) || current!=at || !Hit(h,at,ids) ||
+            GetDpiForWindow(h)/96.0!=dpi || !IsWindowEnabled(WindowFromPoint(at)) ||
+            !Unlocked() || token.IsCancellationRequested) return IconResult.Observe;
+        var press=new[]{new MouseInput{flags=2}};
+        var release=new[]{new MouseInput{flags=4}};
+        bool downSeen=false;
+        var timer=System.Diagnostics.Stopwatch.StartNew();
+        bool sent=PressAndRelease(
+            delegate { return SendMouse(1,press,40)==1; },
+            delegate {
+                // Allow separate input/render cycles for press and release.
+                Thread.Sleep(60);
+                downSeen=GetAsyncKeyState(1)<0;
+                Thread.Sleep(65);
+            },
+            delegate { return SendMouse(1,release,40)==1 || SendMouse(1,release,40)==1; });
+        if(!sent) { reason="Windows did not accept the click"; return IconResult.Observe; }
+        reason=(downSeen ? "mouse button pressed and released" : "mouse press not detected")+" ("+timer.ElapsedMilliseconds+" ms)";
+        return IconResult.Clicked;
     }
 }
