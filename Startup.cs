@@ -16,7 +16,7 @@ internal sealed class Startup
     internal Startup(string folder, string exe, Func<bool> isBlocked)
     {
         if (String.IsNullOrWhiteSpace(folder) || !Path.IsPathRooted(folder) || !Path.IsPathRooted(exe))
-            throw new ArgumentException("Ongeldige opstartmap.");
+            throw new ArgumentException("Invalid startup folder or application path.");
         shortcut = Path.Combine(Path.GetFullPath(folder), LinkName);
         executable = Path.GetFullPath(exe);
         blocked = isBlocked;
@@ -44,7 +44,7 @@ internal sealed class Startup
             if(create) {
                 link.TargetPath=target;
                 link.WorkingDirectory=Path.GetDirectoryName(target);
-                link.Description="Hey Skydive starten bij Windows-aanmelding";
+                link.Description="Start Hey Skydive when you sign in to Windows";
                 link.Save();
             }
             return String.Equals((string)link.TargetPath,target,StringComparison.OrdinalIgnoreCase)
@@ -71,21 +71,21 @@ internal sealed class Startup
     internal StartupState Set(bool enable)
     {
         StartupState before=Read();
-        if(before==StartupState.Conflict) throw new IOException("Een andere snelkoppeling gebruikt deze naam. Niets gewijzigd.");
+        if(before==StartupState.Conflict) throw new IOException("Another shortcut already uses this name. No changes were made.");
         if(enable && before==StartupState.Off) {
-            if(!File.Exists(executable)) throw new FileNotFoundException("De installatie ontbreekt.");
+            if(!File.Exists(executable)) throw new FileNotFoundException("The installed app could not be found.");
             // Move without overwriting a shortcut added during the operation.
             string temp=Path.Combine(Path.GetDirectoryName(shortcut),Guid.NewGuid().ToString("N")+".lnk");
             try {
                 if(!Shortcut(temp,executable,true) || !Shortcut(temp,executable,false))
-                    throw new IOException("De snelkoppeling kon niet worden gecontroleerd.");
+                    throw new IOException("Could not verify the startup shortcut.");
                 File.Move(temp,shortcut);
             } finally { if(File.Exists(temp)) File.Delete(temp); }
         }
         else if(!enable && before!=StartupState.Off) File.Delete(shortcut);
         StartupState after=Read();
         if(enable ? (after!=StartupState.On && after!=StartupState.Blocked) : after!=StartupState.Off)
-            throw new IOException("De opstartkeuze kon niet worden bevestigd.");
+            throw new IOException("Could not verify the sign-in setting.");
         return after;
     }
 }
@@ -102,6 +102,6 @@ internal static class VoiceConsent
     {
         if(allow) File.WriteAllText(path,"automatic-voice-and-screen-v1");
         else File.Delete(path);
-        if(Allowed(path)!=allow) throw new IOException("De spraakkeuze kon niet worden bevestigd.");
+        if(Allowed(path)!=allow) throw new IOException("Could not verify the voice and screen sharing setting.");
     }
 }

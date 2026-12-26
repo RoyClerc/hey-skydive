@@ -10,6 +10,11 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
+[assembly: System.Reflection.AssemblyTitle("Hey Skydive")]
+[assembly: System.Reflection.AssemblyProduct("Hey Skydive for Windows")]
+[assembly: System.Reflection.AssemblyFileVersion("0.1.0.2")]
+[assembly: System.Reflection.AssemblyInformationalVersion("0.1.0-beta.2")]
+
 sealed class Listener : ApplicationContext, IMessageFilter
 {
     const int TeachId = 0x5643;
@@ -26,6 +31,7 @@ sealed class Listener : ApplicationContext, IMessageFilter
     }
     const string Instance = @"Local\HeySkydive.Windows.1";
     static readonly string Folder = AppDomain.CurrentDomain.BaseDirectory;
+    // Keep beta.1 filenames so upgrades retain existing preferences and diagnostics.
     static readonly string Consent = Path.Combine(Folder, "automatisch-toestaan.txt");
     static readonly string StatusFile = Path.Combine(Folder, "status.txt");
     static readonly string MeterFile = Path.Combine(Folder, "microfoon.txt");
@@ -35,7 +41,7 @@ sealed class Listener : ApplicationContext, IMessageFilter
     readonly ToolStripMenuItem meter = new ToolStripMenuItem { Enabled = false };
     readonly ToolStripMenuItem pause = new ToolStripMenuItem();
     readonly ToolStripMenuItem test = new ToolStripMenuItem();
-    readonly ToolStripMenuItem voice = new ToolStripMenuItem("Spraak en schermdelen zonder bevestiging");
+    readonly ToolStripMenuItem voice = new ToolStripMenuItem("Start voice and screen sharing without asking");
     readonly ToolStripMenuItem startupItem = new ToolStripMenuItem();
     Startup startup;
     bool asking;
@@ -50,7 +56,7 @@ sealed class Listener : ApplicationContext, IMessageFilter
     TimeSpan position;
     int device;
     int peak, ticks, recognized, missed;
-    string lastResult = "Nog geen opdracht";
+    string lastResult = "No wake word detected yet";
     float threshold = Wake.DefaultConfidence;
 
     [STAThread]
@@ -108,16 +114,16 @@ sealed class Listener : ApplicationContext, IMessageFilter
         try {
             startup=Startup.Installed(Application.ExecutablePath);
             if(startup==null) {
-                startupItem.Text="Starten bij Windows-aanmelding · eerst installeren";
+                startupItem.Text="Start at sign-in · install first";
                 return;
             }
             var state=startup.Read();
-            string label=state==StartupState.On ? "aan" : state==StartupState.Off ? "uit" :
-                state==StartupState.Blocked ? "uit in Taakbeheer" : "naam in gebruik";
-            startupItem.Text="Starten bij Windows-aanmelding · "+label;
+            string label=state==StartupState.On ? "on" : state==StartupState.Off ? "off" :
+                state==StartupState.Blocked ? "disabled in Task Manager" : "shortcut name in use";
+            startupItem.Text="Start at sign-in · "+label;
             startupItem.Checked=state==StartupState.On;
             startupItem.Enabled=state!=StartupState.Conflict;
-        } catch(Exception) { startupItem.Text="Starten bij Windows-aanmelding · niet beschikbaar"; }
+        } catch(Exception) { startupItem.Text="Start at sign-in · unavailable"; }
     }
     void ChooseStartup()
     {
@@ -127,15 +133,15 @@ sealed class Listener : ApplicationContext, IMessageFilter
         try {
             var state=startup.Read();
             if(state==StartupState.Conflict) return;
-            string current=state==StartupState.On ? "aan" :
-                state==StartupState.Blocked ? "snelkoppeling aanwezig, uitgeschakeld in Taakbeheer" : "uit";
-            var answer=MessageBox.Show("Hey Skydive automatisch starten wanneer je je aanmeldt bij Windows?\n\nHuidige stand: "+current+
-                ".\n\nJa — de lokale microfoonluisteraar start na aanmelding.\nNee — alleen handmatig starten.\nAnnuleren — huidige keuze behouden.\n\nSpraak en schermdelen hebben een eigen instelling.",
-                "Starten bij Windows-aanmelding",MessageBoxButtons.YesNoCancel,MessageBoxIcon.Question,MessageBoxDefaultButton.Button3);
+            string current=state==StartupState.On ? "on" :
+                state==StartupState.Blocked ? "shortcut present but disabled in Task Manager" : "off";
+            var answer=MessageBox.Show("Start Hey Skydive when you sign in to Windows?\n\nCurrent setting — "+current+
+                ".\n\nYes — start listening locally at sign-in.\nNo — start the app manually.\nCancel — keep the current setting.\n\nVoice and screen sharing have a separate setting.",
+                "Start at sign-in",MessageBoxButtons.YesNoCancel,MessageBoxIcon.Question,MessageBoxDefaultButton.Button3);
             if(answer==DialogResult.Cancel) return;
             var result=startup.Choose(answer);
-            if(result==StartupState.Blocked) MessageBox.Show("De snelkoppeling staat klaar. Windows heeft Hey Skydive uitgeschakeld in Taakbeheer > Opstart-apps. Die blokkering is behouden.","Hey Skydive");
-            else Notice(result==StartupState.On ? "Automatisch starten staat aan." : "Automatisch starten staat uit. De huidige sessie blijft draaien.");
+            if(result==StartupState.Blocked) MessageBox.Show("The shortcut is in place. Hey Skydive is still disabled in Task Manager > Startup apps. Enable it there to start at sign-in.","Hey Skydive");
+            else Notice(result==StartupState.On ? "Hey Skydive will start at sign-in." : "Hey Skydive will no longer start at sign-in. It will keep running for this session.");
         } catch(Exception e) { MessageBox.Show(e.Message,"Hey Skydive"); }
         finally { asking=false; RefreshStartup(); }
     }
@@ -160,14 +166,14 @@ sealed class Listener : ApplicationContext, IMessageFilter
         test.Click += delegate {
             Cancel();
             testing = !testing;
-            lastResult = "Zeg ‘Hey Skydive’";
+            lastResult = "Say ‘Hey Skydive’";
             testUntil = DateTime.UtcNow.AddSeconds(30);
             ignoreUntil = DateTime.UtcNow.AddMilliseconds(500);
             ShowState();
-            if (testing) Notice("Zeg binnen 30 seconden ‘Hey Skydive’. Skydive blijft tijdens de test dicht.");
+            if (testing) Notice("Say ‘Hey Skydive’ within 30 seconds. The test will not open Skydive.");
         };
-        menu.Items.Add("Nu Skydive openen", null, delegate {
-            if (testing) Notice("Stop eerst de stemtest.");
+        menu.Items.Add("Open Skydive now", null, delegate {
+            if (testing) Notice("End the wake word test first.");
             else Launch();
         });
         menu.Items.Add(new ToolStripSeparator());
@@ -181,15 +187,15 @@ sealed class Listener : ApplicationContext, IMessageFilter
             asking=true;
             Cancel();
             try {
-                if (!voice.Checked && MessageBox.Show("Voortaan zonder bevestiging spraak en schermdelen starten? Ook andere stemmen, opnamen of foutief herkende woorden kunnen dit activeren.",
+                if (!voice.Checked && MessageBox.Show("Start voice and screen sharing without asking each time? Other people, recordings or sounds mistaken for the wake word could start a session and share your screen.",
                         "Hey Skydive", MessageBoxButtons.YesNo, MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
                 VoiceConsent.Set(Consent,!voice.Checked);
             } catch (Exception e) { Notice(e.Message); }
             finally { voice.Checked=VoiceConsent.Allowed(Consent); asking=false; ShowState(); }
         };
         menu.Items.Add(voice);
-        var sensitivity = new ToolStripMenuItem("Gevoeligheid");
-        var choices = new[] {"Laag", "Normaal", "Hoog"};
+        var sensitivity = new ToolStripMenuItem("Sensitivity");
+        var choices = new[] {"Low", "Normal", "High"};
         string pref = Path.Combine(Folder,"gevoeligheid.txt");
         int selected = 1;
         try {
@@ -213,15 +219,15 @@ sealed class Listener : ApplicationContext, IMessageFilter
         menu.Items.Add(sensitivity);
         teachShortcut = Skydive.RegisterHotKey(IntPtr.Zero,TeachId,0x4006,0x78);
         if(teachShortcut) Application.AddMessageFilter(this);
-        menu.Items.Add("Microfoonicoon leren", null, delegate {
+        menu.Items.Add("Calibrate microphone icon", null, delegate {
             if (teachShortcut) MessageBox.Show(
-                "Open het Skydive-balkje met Ctrl + Shift + spatie. Wijs met de muis precies het midden van de microfoon aan, zonder te klikken. Druk daar op Ctrl + Shift + F9. Alleen het contrastpatroon van het icoontje wordt lokaal bewaard.",
+                "Press Ctrl + Shift + Space to open the Skydive bar. Point at the center of the microphone icon without clicking, then press Ctrl + Shift + F9. Only the contrast pattern of the icon is saved locally.",
                 "Hey Skydive");
-            else Notice("Ctrl + Shift + F9 is al in gebruik.");
+            else Notice("Ctrl + Shift + F9 is already in use.");
         });
-        menu.Items.Add("Microfoon opnieuw verbinden", null, delegate { Reset(); });
+        menu.Items.Add("Reconnect microphone", null, delegate { Reset(); });
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Afsluiten", null, delegate { ExitThread(); });
+        menu.Items.Add("Exit", null, delegate { ExitThread(); });
         tray.ContextMenuStrip = menu;
         tray.Icon = waiting;
         tray.Text = "Hey Skydive";
@@ -260,15 +266,15 @@ sealed class Listener : ApplicationContext, IMessageFilter
     }
     void ShowState()
     {
-        string label = paused ? "Gepauzeerd" : locked || sleeping ? "Vergrendeld" :
-            testing ? "Stemtest actief" : command != null ? "Skydive openen…" :
-            engine == null ? "Wacht op microfoon" : "Luistert naar ‘Hey Skydive’";
+        string label = paused ? "Paused" : locked || sleeping ? "Locked or asleep" :
+            testing ? "Testing the wake word" : command != null ? "Opening Skydive…" :
+            engine == null ? "Waiting for microphone" : "Listening for ‘Hey Skydive’";
         status.Text = label;
         meter.Visible = engine != null;
         meter.Text = lastResult;
-        pause.Text = paused ? "Luisteren hervatten" : "Luisteren pauzeren";
+        pause.Text = paused ? "Resume listening" : "Pause listening";
         test.Enabled = engine != null;
-        test.Text = testing ? "Stemtest stoppen" : "Stem testen (30 sec.)";
+        test.Text = testing ? "End wake word test" : "Test wake word (30 seconds)";
         tray.Text = "Hey Skydive · " + label;
         tray.Icon = engine == null || testing ? waiting : listening;
         WriteStatus(label);
@@ -276,7 +282,7 @@ sealed class Listener : ApplicationContext, IMessageFilter
     void WriteStatus(string text)
     {
         try { File.WriteAllText(StatusFile, DateTime.Now.ToString("s") + " " + text +
-            Environment.NewLine + (voice.Checked ? "Zonder bevestiging" : "Eerst bevestigen")); }
+            Environment.NewLine + (voice.Checked ? "Hands-free mode on" : "Ask before opening Skydive")); }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
     }
@@ -316,7 +322,7 @@ sealed class Listener : ApplicationContext, IMessageFilter
                 Post(delegate {
                     if (engine != current) return;
                     ++missed;
-                    if (testing) lastResult = "Spraak gehoord, probeer opnieuw";
+                    if (testing) lastResult = "Speech detected. Try again.";
                 });
             };
             current.SpeechRecognized += delegate(object sender, SpeechRecognizedEventArgs e) {
@@ -328,21 +334,21 @@ sealed class Listener : ApplicationContext, IMessageFilter
                     if (engine != current || time < ignoreUntil || (DateTime.UtcNow - time).TotalSeconds > 2) return;
                     if (!match) {
                         ++missed;
-                        if (phrase) lastResult = "Te onzeker (" + score + ")";
-                        else if (testing) lastResult = "Andere klank gehoord";
+                        if (phrase) lastResult = "Low confidence (" + score + ")";
+                        else if (testing) lastResult = "Wake word not recognized";
                         return;
                     }
                     ++recognized;
-                    lastResult = "Herkend om " + DateTime.Now.ToString("HH:mm:ss") + " (" + score + ")";
+                    lastResult = "Detected at " + DateTime.Now.ToString("HH:mm:ss") + " (" + score + ")";
                     if (command != null) return;
                     if (testing) {
                         ignoreUntil = time.AddSeconds(2);
-                        Notice("‘Hey Skydive’ herkend. De stemtest blijft 30 seconden actief.");
-                        WriteStatus("Stemtest geslaagd");
+                        Notice("‘Hey Skydive’ detected. The test will end automatically after 30 seconds.");
+                        WriteStatus("Wake word test passed");
                     }
                     else {
                         System.Media.SystemSounds.Asterisk.Play();
-                        Launch("Wakewoord herkend ("+score+")");
+                        Launch("Wake word detected ("+score+")");
                     }
                 });
             };
@@ -362,9 +368,9 @@ sealed class Listener : ApplicationContext, IMessageFilter
         bool first = retry == DateTime.MinValue;
         retry = DateTime.UtcNow.AddSeconds(12);
         ShowState();
-        var reason = error == null ? "Microfoon onderbroken" : error.Message;
+        var reason = error == null ? "The microphone disconnected." : error.Message;
         WriteStatus(reason);
-        if (first) Notice(reason + " Ik probeer het automatisch opnieuw.");
+        if (first) Notice(reason + " Hey Skydive will retry automatically.");
     }
     void Tick(object sender, EventArgs args)
     {
@@ -374,13 +380,13 @@ sealed class Listener : ApplicationContext, IMessageFilter
             testing = false;
             ignoreUntil = now.AddSeconds(2);
             ShowState();
-            Notice("Test voorbij. De gewone spraakopdracht is weer actief.");
+            Notice("Test complete. The wake word can open Skydive again.");
         }
         if (command != null && command.IsCancellationRequested) {
             Cancel();
             ShowState();
-            WriteStatus("Geen reactie binnen 24 seconden");
-            Notice("Skydive reageert niet. Je kunt het opnieuw proberen.");
+            WriteStatus("No response within 24 seconds");
+            Notice("Skydive did not respond. Try again.");
         }
         if (paused || sleeping) return;
         if (locked) {
@@ -393,7 +399,7 @@ sealed class Listener : ApplicationContext, IMessageFilter
         if (testing || (++ticks % 10 == 0)) {
             try {
                 File.WriteAllText(MeterFile, DateTime.Now.ToString("s") + " " + meter.Text +
-                    Environment.NewLine + "Herkend " + recognized + " / afgewezen " + missed);
+                    Environment.NewLine + "Detected " + recognized + " / rejected " + missed);
             } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
         if ((now - lastCheck).TotalSeconds < 12 && now >= lastCheck) return;
@@ -401,11 +407,11 @@ sealed class Listener : ApplicationContext, IMessageFilter
         try {
             var current = engine.AudioPosition;
             if (current == position || device != DefaultInput()) { Reset(); return; }
-            if (position == TimeSpan.Zero && !testing && command == null) WriteStatus("Luistert - microfoon actief");
+            if (position == TimeSpan.Zero && !testing && command == null) WriteStatus("Listening · microphone active");
             position = current;
         } catch (Exception e) { Failed(e); }
     }
-    void Launch(string source="Handmatig vanuit menu")
+    void Launch(string source="Opened from the tray menu")
     {
         if (asking || locked || sleeping || testing || command != null || !Skydive.Unlocked()) return;
         if (!voice.Checked || !VoiceConsent.Allowed(Consent)) {
@@ -413,7 +419,7 @@ sealed class Listener : ApplicationContext, IMessageFilter
             var started=Stopwatch.StartNew();
             DialogResult answer;
             try {
-                answer=MessageBox.Show("Skydive nu openen met spraak en schermdelen?\n\nJe microfoon en scherm kunnen worden gedeeld.",
+                answer=MessageBox.Show("Open Skydive with voice and screen sharing now?\n\nSkydive may use your microphone and share your screen. Choose Yes within 30 seconds to continue.",
                     "Hey Skydive",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2);
             } finally { asking=false; }
             if(answer!=DialogResult.Yes || started.Elapsed.TotalSeconds>30 || closing || locked || sleeping ||
@@ -435,18 +441,18 @@ sealed class Listener : ApplicationContext, IMessageFilter
                 trace(source);
                 result = Skydive.Open(true, job.Token, trace);
             }
-            catch (Exception ex) { result = "Openen mislukt. " + ex.Message; }
+            catch (Exception ex) { result = "Could not open Skydive. " + ex.Message; }
             trace(result);
             Post(delegate {
                 job.Dispose();
                 if (command != job) return;
                 command = null;
-                ignoreUntil = DateTime.UtcNow.AddMilliseconds(result.StartsWith("Skydive gebruikt de microfoon (") ? 2500 : 600);
+                ignoreUntil = DateTime.UtcNow.AddMilliseconds(result.StartsWith("Skydive is using the microphone (") ? 2500 : 600);
                 ShowState();
                 WriteStatus(result);
-                if (result.StartsWith("Skydive gebruikt de microfoon nog niet"))
-                    Notice("Skydive is nog niet in spraakmodus. Klik op de microfoon rechts in de balk.");
-                else if (result.StartsWith("Openen mislukt")) Notice(result);
+                if (result.StartsWith("Skydive is not using the microphone yet"))
+                    Notice("Voice mode has not started. Click the microphone on the right of the Skydive bar.");
+                else if (result.StartsWith("Could not open Skydive")) Notice(result);
             });
         });
     }
@@ -462,7 +468,7 @@ sealed class Listener : ApplicationContext, IMessageFilter
         SystemEvents.PowerModeChanged -= PowerChanged;
         Cancel();
         Disconnect();
-        WriteStatus("Afgesloten");
+        WriteStatus("Exited");
         tray.Visible = false;
         tray.ContextMenuStrip.Dispose();
         tray.Dispose();

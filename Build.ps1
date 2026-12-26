@@ -6,10 +6,10 @@ $argsForCompiler = @($refs | ForEach-Object { "/reference:$_" }) + @('/reference
 Push-Location $PSScriptRoot
 try {
     & "$fx\csc.exe" /nologo /target:exe /platform:x64 /optimize+ @argsForCompiler /out:Test.exe Wake.cs Tests.cs Skydive.cs Capture.cs MicIcon.cs Startup.cs
-    if ($LASTEXITCODE) { throw 'Test bouwen mislukt' }
+    if ($LASTEXITCODE) { throw 'Failed to build the test program.' }
     if (Test-Path .\Listener.cs) {
         & "$fx\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ @argsForCompiler /out:HeySkydive.exe Wake.cs Listener.cs Skydive.cs Capture.cs MicIcon.cs Startup.cs
-        if ($LASTEXITCODE) { throw 'Programma bouwen mislukt' }
+        if ($LASTEXITCODE) { throw 'Failed to build Hey Skydive.' }
     }
 } finally {
     Pop-Location

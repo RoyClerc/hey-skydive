@@ -10,7 +10,7 @@ internal static class Wake
     {
         var info = SpeechRecognitionEngine.InstalledRecognizers()
             .FirstOrDefault(r => r.Culture.Name == "en-US");
-        if (info == null) throw new InvalidOperationException("Engelse Windows-spraakherkenning (VS) ontbreekt.");
+        if (info == null) throw new InvalidOperationException("Windows speech recognition for English (United States) is not installed.");
         var engine = new SpeechRecognitionEngine(info);
         try
         {

@@ -154,11 +154,11 @@ internal static partial class Skydive
     static string HitStatus(IntPtr root, Point at, HashSet<int> ids)
     {
         var hit=WindowFromPoint(at);
-        if (hit==IntPtr.Zero || root==IntPtr.Zero) return "geen doel";
+        if (hit==IntPtr.Zero || root==IntPtr.Zero) return "no target window";
         int pid, expected;
         GetWindowThreadProcessId(hit,out pid);
         GetWindowThreadProcessId(root,out expected);
-        if (!ids.Contains(expected) || pid!=expected) return "ander proces";
+        if (!ids.Contains(expected) || pid!=expected) return "target belongs to another process";
         if (GetAncestor(hit,2)==root) return "";
         // The compact composer has a separate Skydive input layer. Both
         // surfaces must belong to the verified PID and cover the icon.
@@ -167,7 +167,7 @@ internal static partial class Skydive
             !IsWindowVisible(root) || !IsWindowVisible(hit) ||
             !Rectangle.FromLTRB(a.left,a.top,a.right,a.bottom).Contains(at) ||
             !Rectangle.FromLTRB(b.left,b.top,b.right,b.bottom).Contains(at))
-            return "laag verplaatst";
+            return "input layer moved";
         return "";
     }
     static Bitmap Grab(Rectangle area)
@@ -197,30 +197,30 @@ internal static partial class Skydive
         try {
             var ids=Running();
             Point p;
-            if (!Unlocked() || !GetCursorPos(out p) || Streaming(ids)) return "Zorg dat er geen gesprek actief is.";
+            if (!Unlocked() || !GetCursorPos(out p) || Streaming(ids)) return "End any active conversation before calibrating.";
             var h=GetAncestor(WindowFromPoint(p),2);
-            if (!Hit(h,p,ids)) return "Wijs het microfoontje van Skydive aan.";
+            if (!Hit(h,p,ids)) return "Point at the Skydive microphone icon.";
             double scale;
             string size;
             var toolbar=Toolbar(h,out scale,out size);
-            if(!toolbar.Contains(p)) return "Wijs de microfoon rechts in het Skydive-balkje aan.";
+            if(!toolbar.Contains(p)) return "Point at the microphone on the right of the Skydive bar.";
             int half=(int)Math.Round(10*scale);
             using(var tile=Grab(new Rectangle(p.X-half,p.Y-half,half*2,half*2))) {
                 var shape=Template(tile);
-                if (shape==null) return "Geen icoon. Wijs precies het midden aan.";
+                if (shape==null) return "No icon detected. Point at the center of the microphone icon.";
                 var bytes=new byte[256];
                 for(int i=0;i<256;i++) bytes[i]=(byte)Math.Min(255,Math.Max(0,128+shape[i]*750));
-                if (!Hit(h,p,ids)) return "Het venster is verplaatst. Probeer opnieuw.";
+                if (!Hit(h,p,ids)) return "The window moved. Try again.";
                 File.WriteAllBytes(customPath,bytes);
                 calibrated=ReadCalibration();
-                return "Icoon geleerd. Sluit het balkje en zeg ‘Hey Skydive’.";
+                return "Icon saved. Close the bar and say ‘Hey Skydive’.";
             }
-        } catch (Exception) {return "Icoon leren mislukt.";}
+        } catch (Exception) {return "Could not calibrate the microphone icon.";}
         finally { SetThreadDpiAwarenessContext(previous); }
     }
     static bool IconFallback(HashSet<int> ids, CancellationToken token, Action<string> trace, out string reason)
     {
-        reason="geen balk";
+        reason="Skydive bar not found";
         if(ids.Count!=1 || token.IsCancellationRequested || !Unlocked()) return false;
         var previous=SetThreadDpiAwarenessContext(new IntPtr(-4));
         try {
@@ -257,31 +257,31 @@ internal static partial class Skydive
                 match.Offset(area.Location);
                 string obstruction=HitStatus(h,match,ids);
                 if(obstruction!="") {offset+=" "+obstruction;continue;}
-                if(target!=IntPtr.Zero) { reason="meerdere iconen"; return false; }
+                if(target!=IntPtr.Zero) { reason="multiple matching icons"; return false; }
                 target=h;
                 at=match;
                 required=limit;
             }
-            if(target==IntPtr.Zero) { reason="icoon "+best.ToString("P1")+offset+sizes; return false; }
+            if(target==IntPtr.Zero) { reason="icon match "+best.ToString("P1")+offset+sizes; return false; }
             Box initial, final;
             if(!GetWindowRect(target,out initial)) return false;
             double dpi=GetDpiForWindow(target)/96.0;
             if(dpi<1 || dpi>4) return false;
-            trace("Balk gevonden. Schaal "+dpi.ToString("P0")+", centrum in pixels binnen venster "+
-                (at.X-initial.left)+","+(at.Y-initial.top)+", venster "+(initial.right-initial.left)+"x"+(initial.bottom-initial.top));
+            trace("Skydive bar found. Display scale "+dpi.ToString("P0")+", icon center in window pixels "+
+                (at.X-initial.left)+","+(at.Y-initial.top)+", window "+(initial.right-initial.left)+"x"+(initial.bottom-initial.top));
             if(token.WaitHandle.WaitOne(230) || !Hit(target,at,ids) || !GetWindowRect(target,out final)
                 || !initial.Equals(final) || GetDpiForWindow(target)/96.0!=dpi) {
-                reason="balk nog in beweging"; return false;
+                reason="bar has not settled"; return false;
             }
             int radius=(int)Math.Ceiling(15*dpi);
             var check=new Rectangle(at.X-radius,at.Y-radius,radius*2,radius*2);
             using(var tile=Grab(check)) {
                 Point repeat;
                 if(Locate(tile,dpi,out repeat)<required || Math.Abs(repeat.X-radius)>2 ||
-                   Math.Abs(repeat.Y-radius)>2) {reason="icoon verplaatst";return false;}
+                   Math.Abs(repeat.Y-radius)>2) {reason="icon moved";return false;}
             }
             return ClickIcon(target,at,ids,token,required,trace,out reason);
-        } catch(System.ComponentModel.Win32Exception) {reason="balk niet leesbaar"; return false;}
+        } catch(System.ComponentModel.Win32Exception) {reason="could not read the bar"; return false;}
         finally { SetThreadDpiAwarenessContext(previous); }
     }
     static bool SameIcon(Point at,double dpi,double minimum)
@@ -302,17 +302,17 @@ internal static partial class Skydive
     }
     static bool ClickIcon(IntPtr h, Point at, HashSet<int> ids, CancellationToken token, double minimum, Action<string> trace,out string reason)
     {
-        reason="knop niet vrij";
+        reason="button unavailable";
         Point current;
         if (!Hit(h,at,ids) || !Unlocked() || token.IsCancellationRequested) return false;
         foreach (int key in new[]{1,2,4,16,17,18,91,92}) if (GetAsyncKeyState(key)<0) return false;
         double dpi=GetDpiForWindow(h)/96.0;
-        if (!SetCursorPos(at.X,at.Y)) { reason="aanwijzer niet verplaatst (Windows "+Marshal.GetLastWin32Error()+")"; return false; }
+        if (!SetCursorPos(at.X,at.Y)) { reason="could not move the pointer (Windows error "+Marshal.GetLastWin32Error()+")"; return false; }
             if(token.WaitHandle.WaitOne(240) || !GetCursorPos(out current) || current!=at ||
                 !Hit(h,at,ids) || Streaming(ids) || !Unlocked() || token.IsCancellationRequested) return false;
-            if(!IsWindowEnabled(WindowFromPoint(at))) {reason="invoervenster niet beschikbaar";return false;}
-            if(!SameIcon(at,dpi,minimum)) { reason="knop veranderd bij aanwijzen"; return false; }
-            trace("Knop stabiel, invoervenster actief, aanwijzer op het icoon, microfoon bij Skydive uit");
+            if(!IsWindowEnabled(WindowFromPoint(at))) {reason="input window unavailable";return false;}
+            if(!SameIcon(at,dpi,minimum)) { reason="button changed on hover"; return false; }
+            trace("Button stable, input window enabled, pointer over icon, Skydive microphone inactive");
             foreach (int key in new[]{1,2,4,16,17,18,91,92}) if (GetAsyncKeyState(key)<0) return false;
             if(!GetCursorPos(out current) || current!=at || !Hit(h,at,ids) || token.IsCancellationRequested) return false;
             var press=new[]{new MouseInput{flags=2}};
@@ -328,13 +328,13 @@ internal static partial class Skydive
                     Thread.Sleep(65);
                 },
                 delegate { return SendMouse(1,release,40)==1 || SendMouse(1,release,40)==1; });
-            if(!sent) { reason="klik niet geaccepteerd"; return false; }
-            reason=(downSeen ? "muisknop ingedrukt en losgelaten" : "indrukken niet waargenomen")+" ("+timer.ElapsedMilliseconds+" ms)";
+            if(!sent) { reason="Windows did not accept the click"; return false; }
+            reason=(downSeen ? "mouse button pressed and released" : "mouse press not detected")+" ("+timer.ElapsedMilliseconds+" ms)";
             trace(reason);
             token.WaitHandle.WaitOne(400);
             if(!token.IsCancellationRequested && !Streaming(ids) && Unlocked()) {
-                if(!Hit(h,at,ids)) reason+=", balk verplaatst";
-                else reason+=SameIcon(at,dpi,minimum) ? ", knop onveranderd" : ", knop veranderd";
+                if(!Hit(h,at,ids)) reason+=", bar moved";
+                else reason+=SameIcon(at,dpi,minimum) ? ", button unchanged" : ", button changed";
             }
             return true;
     }

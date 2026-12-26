@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Automation;
 
-// Run only at the user's request. No typing into the editor or screen coordinates.
+// Verify the Skydive process before interacting with its controls. Never type into the editor.
 internal static partial class Skydive
 {
     delegate bool WindowProc(IntPtr window, IntPtr data);
@@ -125,9 +125,9 @@ internal static partial class Skydive
     static AutomationElement FindMic(HashSet<int> ids, out bool inCall, out string reason)
     {
         inCall = false;
-        reason = "geen Skydive-proces";
+        reason = "Skydive process not found";
         if (ids.Count == 0) return null;
-        reason = "geen zichtbaar venster";
+        reason = "no visible window";
         var handles = new List<IntPtr>();
         EnumWindows(delegate(IntPtr h, IntPtr data) {
             int pid;
@@ -144,7 +144,7 @@ internal static partial class Skydive
             }
             return true;
         }, IntPtr.Zero);
-        if (handles.Count > 0) reason = "geen toegankelijke knoppen";
+        if (handles.Count > 0) reason = "no buttons exposed through accessibility";
         foreach (IntPtr handle in handles)
         {
             try
@@ -157,7 +157,7 @@ internal static partial class Skydive
                 {
                     var b = button.Current;
                     if (!ids.Contains(b.ProcessId) || b.BoundingRectangle.IsEmpty || b.BoundingRectangle.Width < 1) continue;
-                    reason = "geen startknop";
+                    reason = "voice start button not found";
                     if (b.Name == "Mute microphone" || b.Name == "Unmute microphone" ||
                         b.Name == "Cancel voice connection" || b.Name == "Starting voice" || b.Name == "Stop Voice") {
                         inCall = true; return null;
@@ -183,16 +183,16 @@ internal static partial class Skydive
     internal static string Open(bool voice, CancellationToken token, Action<string> trace)
     {
         var elapsed = Stopwatch.StartNew();
-        if (token.IsCancellationRequested || !Unlocked()) return "Geannuleerd";
+        if (token.IsCancellationRequested || !Unlocked()) return "Canceled";
         var ids = Running();
-        if (voice && Streaming(ids)) return "Spraakmodus al actief (microfoon in gebruik)";
+        if (voice && Streaming(ids)) return "Skydive is already using the microphone";
         bool shortcut = voice && ids.Count == 1 && PressShortcut(token);
         if (!shortcut && !token.IsCancellationRequested)
             Process.Start(new ProcessStartInfo("codex://skydive") { UseShellExecute = true });
-        if (!voice) return "Skydive opgevraagd";
-        string route = shortcut ? "sneltoets" : "startlink";
-        trace("Skydive openen via "+route);
-        string reason = "wachten op microfoon";
+        if (!voice) return "Requested Skydive launch";
+        string route = shortcut ? "keyboard shortcut" : "app link";
+        trace("Opening Skydive via "+route);
+        string reason = "waiting for microphone access";
         bool requested = false;
         long deadline=shortcut ? 6000 : 10000;
         string visual = "";
@@ -201,10 +201,10 @@ internal static partial class Skydive
         {
             ids = Running();
             if (Streaming(ids)) {
-                trace("Microfoon van Skydive actief");
-                if (token.WaitHandle.WaitOne(1300)) return "Geannuleerd";
-                if (Streaming(ids)) return "Skydive gebruikt de microfoon (" + route + ", " + elapsed.ElapsedMilliseconds + " ms)";
-                trace("Microfoon binnen 1,3 seconde gestopt");
+                trace("Skydive microphone active");
+                if (token.WaitHandle.WaitOne(1300)) return "Canceled";
+                if (Streaming(ids)) return "Skydive is using the microphone (" + route + ", " + elapsed.ElapsedMilliseconds + " ms)";
+                trace("Skydive stopped using the microphone within 1.3 seconds");
                 requested=true;
                 continue;
             }
@@ -212,16 +212,16 @@ internal static partial class Skydive
             try {
                 bool active;
                 var mic = FindMic(ids, out active, out reason);
-                if (active) { requested = true; deadline=elapsed.ElapsedMilliseconds+11000; reason = "verbinding bezig"; continue; }
+                if (active) { requested = true; deadline=elapsed.ElapsedMilliseconds+11000; reason = "connecting"; continue; }
                 object action;
                 if (mic == null || !mic.TryGetCurrentPattern(InvokePattern.Pattern, out action)) {
-                    if (mic != null) reason = "knop niet bedienbaar";
+                    if (mic != null) reason = "could not activate the button";
                     if (elapsed.ElapsedMilliseconds>=nextVisual && ids.Count==1) {
                         if (IconFallback(ids,token,trace,out visual)) {
                             requested = true;
                             deadline=elapsed.ElapsedMilliseconds+11000;
-                            route += " + visuele knop";
-                            reason = "klik verstuurd";
+                            route += " + microphone icon";
+                            reason = "click sent";
                         }
                         trace(visual);
                         nextVisual=elapsed.ElapsedMilliseconds+540;
@@ -229,17 +229,17 @@ internal static partial class Skydive
                     continue;
                 }
                 if (Streaming(ids) || !IsStart(mic.Current.Name) || !mic.Current.IsEnabled) continue;
-                if (!Unlocked() || token.IsCancellationRequested) return "Geannuleerd";
+                if (!Unlocked() || token.IsCancellationRequested) return "Canceled";
                 requested = true;
                 deadline=elapsed.ElapsedMilliseconds+11000;
-                route += " + spraakknop";
-                reason = "geen microfoongebruik";
+                route += " + voice button";
+                reason = "microphone inactive";
                 ((InvokePattern)action).Invoke();
-            } catch (ElementNotAvailableException) { reason = "venster veranderd"; }
-            catch (InvalidOperationException) { reason = "knop niet beschikbaar"; }
+            } catch (ElementNotAvailableException) { reason = "window changed"; }
+            catch (InvalidOperationException) { reason = "button unavailable"; }
         }
-        return token.IsCancellationRequested ? "Geannuleerd" :
-            "Skydive gebruikt de microfoon nog niet (" + route + ", " + reason +
+        return token.IsCancellationRequested ? "Canceled" :
+            "Skydive is not using the microphone yet (" + route + ", " + reason +
             (visual.Length==0 ? "" : ", " + visual) + ").";
     }
 }

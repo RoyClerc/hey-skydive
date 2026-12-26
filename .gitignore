@@ -2,10 +2,10 @@
 *
 !/.gitignore
 !/README.md
-!/Lees mij.txt
+!/UserGuide.txt
 !/Build.ps1
 !/Install.ps1
-!/Verwijder.ps1
+!/Uninstall.ps1
 !/Capture.cs
 !/Listener.cs
 !/MicIcon.cs

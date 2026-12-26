@@ -1,0 +1,119 @@
+﻿HEY SKYDIVE FOR WINDOWS
+Windows x64  |  v0.1.0-beta.2  |  Independent, unsigned beta
+
+BEFORE YOU START
+
+Hey Skydive listens locally through your default microphone. It recognizes
+a phrase, not a person. Other voices, recordings and similar sounds can
+trigger it. By default, the app asks before starting voice and screen
+sharing. Close sensitive windows before you approve a request.
+
+You need Windows x64, .NET Framework 4.8, English (United States) speech
+recognition and a working microphone. Sign in to the ChatGPT desktop app
+and make sure you can start voice mode manually in Skydive. A conversation
+requires internet access. Hey Skydive is independent of OpenAI.
+
+TRY IT WITHOUT INSTALLING
+
+1. Compare the SHA-256 hash of the ZIP with SHA256SUMS.txt from the same
+   release. Extract all four files into a folder you can write to.
+2. Open HeySkydive.exe. Look for the wave icon near the clock, including
+   in the hidden icons menu. Green means the listener is running.
+3. Right-click the icon and select Test wake word (30 seconds). Say
+   “Hey Skydive” and pause briefly. The test will not open Skydive.
+   Normal listening resumes after the test ends.
+4. Say “Hey Skydive” again. If Windows notification sounds are enabled,
+   you may hear a tone. Choose Yes within 30 seconds to start voice and
+   screen sharing. No is the default. Wait for voice mode before asking
+   your question. If you miss the deadline, dismiss the prompt and retry.
+
+INSTALL OR UPDATE
+
+Exit the portable copy first. Open PowerShell in the extracted folder and
+run .\Install.ps1. This installs the app and this guide in
+%LOCALAPPDATA%\HeySkydive and starts the app. Keep the extracted scripts.
+
+Choose Start at sign-in during installation or from the installed app’s
+tray menu. This setting applies to your Windows account.
+
+  Yes      Start the listener when you sign in to Windows.
+  No       Remove the app’s startup shortcut and start it manually.
+  Cancel   Keep your current choice. New installations default to off.
+
+These options leave the current session running. A Windows block under
+Task Manager > Startup apps stays in effect. The portable app cannot
+change the sign-in setting.
+
+Updating an installation preserves its existing preferences, including
+explicit permission to start voice and screen sharing without asking.
+Choose Cancel to keep the current sign-in setting. Check the tray menu
+after updating. Some local filenames remain in Dutch so prior settings
+continue to work.
+
+TRAY MENU
+
+  Open Skydive now
+    Start the same launch sequence without saying the wake word.
+
+  Start voice and screen sharing without asking
+    Off by default on a new installation. Enabling this allows anyone
+    nearby or a recording to trigger screen sharing. Turn it off to ask
+    for confirmation again. This is independent of Start at sign-in.
+
+  Sensitivity
+    Try High if the app misses your voice. Try Low for false triggers.
+    Test the wake word again after changing sensitivity.
+
+  Pause listening / Resume listening
+    Release the listener’s microphone or resume local recognition.
+
+  Reconnect microphone
+    Reconnect after switching headsets. The app also retries on its own.
+
+  Exit
+    Stop the local listener. It may start again the next time you sign in
+    if you enabled Start at sign-in.
+
+Pausing or exiting Hey Skydive does not end a running conversation or
+screen share. Stop the session in Skydive itself.
+
+TROUBLESHOOTING
+
+Keep the computer awake and unlocked. An orange icon means the listener
+is paused, waiting for the microphone or testing the wake word. The tray
+menu shows the latest microphone level and recognition result.
+
+The app tries Ctrl + Shift + Space when configured for Skydive. Otherwise
+it uses codex://skydive. If needed, it looks for the voice button. When
+the button cannot be accessed by name, the app checks the icon several
+times and may move your pointer to click it once. Leave the mouse still
+during startup. The pointer stays on the button after the click.
+
+If only the bar opens, click the microphone yourself. Windows reporting
+microphone activity does not guarantee a connection or screen sharing.
+
+CALIBRATE THE MICROPHONE ICON
+
+If the icon has changed, use Calibrate microphone icon in the tray menu.
+With no active conversation, open the Skydive bar. Point at the center
+of the microphone icon on the right without clicking. Press
+Ctrl + Shift + F9. Wait for confirmation, close the bar and try again.
+Only calibrate the microphone button that starts voice mode.
+
+LOCAL DATA
+
+The listener does not store audio or transcripts. It checks a small
+screen area during visual matching without saving screenshots. Manual
+calibration saves a 16 × 16 contrast pattern in microfoon-vorm.dat.
+
+The latest status, microphone levels, recognition scores and launch steps
+are written to status.txt, microfoon.txt and laatste-start.txt alongside
+the executable. The launch log can include the button position within
+the bar. The app also saves your preferences there. Keep these files
+private. Skydive processes your conversation separately.
+
+REMOVE THE APP
+
+Run .\Uninstall.ps1 from the extracted folder to remove the installed app,
+its own startup shortcut and known local files. For a portable copy, use
+Exit first, then remove its separate folder if you no longer need it.
